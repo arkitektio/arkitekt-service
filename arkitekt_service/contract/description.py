@@ -9,7 +9,7 @@ coordination server about it, which of its endpoints other services are wired to
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import (
     BaseModel,
@@ -170,11 +170,13 @@ class Needs(Said):
         return self
 
     @model_serializer(mode="wrap")
-    def _no_empty_settings(self, handler: SerializerFunctionWrapHandler) -> dict:
+    def _no_empty_settings(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
         # Older konstruktors refuse an unknown `settings` key: say it only when there are some.
-        data = handler(self)
+        data = cast(dict[str, object], handler(self))
         if not data.get("settings"):
-            data.pop("settings", None)
+            _ = data.pop("settings", None)
         return data
 
     @field_validator("databases")
