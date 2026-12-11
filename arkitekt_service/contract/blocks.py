@@ -92,10 +92,13 @@ def instance(facts: Facts) -> dict[str, JSON]:
     """``instance``: the service's own key, and whom it trusts."""
     if facts.instance is None:
         raise Refused("it needs an instance key, and this hub gives it none")
-    return {
+    block: dict[str, JSON] = {
         "private_key": facts.instance.private_key,
         "trust": facts.instance.trust.model_dump(exclude_none=True),
     }
+    if facts.instance.settings_uri:
+        block["settings_uri"] = facts.instance.settings_uri
+    return block
 
 
 def rekuest_hook(facts: Facts) -> dict[str, JSON] | None:

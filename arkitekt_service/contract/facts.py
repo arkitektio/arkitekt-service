@@ -114,6 +114,10 @@ class Instance(Fact):
 
     private_key: str
     trust: Trust = Field(default_factory=Trust)
+    settings_uri: str | None = Field(
+        default=None,
+        description="Where Lok resolves a user's settings for this instance.",
+    )
 
 
 class Peer(Fact):

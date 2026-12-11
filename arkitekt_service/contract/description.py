@@ -11,7 +11,15 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from arkitekt_service.contract.schedule import check as check_schedule
 
@@ -99,6 +107,20 @@ class Role(Said):
         return self
 
 
+class Setting(Said):
+    """A value the service needs per user at run time (an API key), set in Lok."""
+
+    key: str
+    kind: str | None = Field(
+        default=None,
+        description="What the value is ('openai'): a value of this kind is bound to it.",
+    )
+    description: str | None = None
+    secret: bool = False
+    optional: bool = False
+    default: str | None = None
+
+
 class Needs(Said):
     """What the service needs a hub to provide."""
 
@@ -134,6 +156,26 @@ class Needs(Said):
         default_factory=list,
         description="What a member may be allowed to do here. When there are any, exactly one is the admin role, and at most one is held by every member.",
     )
+    settings: list[Setting] = Field(
+        default_factory=list,
+        description="What each user sets in Lok for it (an API key); resolved per request.",
+    )
+
+    @model_validator(mode="after")
+    def _settings_are_asked_for_with_a_key(self) -> Needs:
+        if self.settings and not self.instance_key:
+            raise ValueError(
+                "A service with settings signs its requests for them to Lok: say `instance_key: true`"
+            )
+        return self
+
+    @model_serializer(mode="wrap")
+    def _no_empty_settings(self, handler: SerializerFunctionWrapHandler) -> dict:
+        # Older konstruktors refuse an unknown `settings` key: say it only when there are some.
+        data = handler(self)
+        if not data.get("settings"):
+            data.pop("settings", None)
+        return data
 
     @field_validator("databases")
     @classmethod

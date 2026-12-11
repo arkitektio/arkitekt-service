@@ -145,6 +145,10 @@ class InstanceSettings(BaseModel):
     trust: InstanceTrustSettings = Field(
         default_factory=InstanceTrustSettings, description="The hub's trust bundle."
     )
+    settings_uri: str | None = Field(
+        default=None,
+        description="Where Lok resolves a user's settings for this instance; set when the service declares settings.",
+    )
 
 
 class TelemetrySettings(BaseModel):
