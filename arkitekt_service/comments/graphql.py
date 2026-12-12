@@ -31,11 +31,12 @@ from django.db import transaction
 from django.db.models import Model, QuerySet
 from django.utils import timezone
 from koherent import trash as koherent_trash
-from strawberry.scalars import JSON
+from kursiv import comment as body_of
 from strawberry_django.pagination import OffsetPaginationInput
 
-from arkitekt_service.comments import document, models
+from arkitekt_service.comments import models
 from arkitekt_service.comments.fields import takes_comments
+from arkitekt_service.rich_text import KursivLike
 
 Fetch = Callable[[Any, Any, Any], Any]
 #: Whether the caller may edit or delete others' comments: a service's moderators.
@@ -91,7 +92,7 @@ class Comment:
     def object(self) -> strawberry.ID:
         return strawberry.ID(self.object_id)  # type: ignore[attr-defined]
 
-    descendants: JSON = strawberry_django.field(
+    descendants: KursivLike = strawberry_django.field(
         description="The body: paragraphs and quotes of text, links and mentions"
     )
     text: str = strawberry_django.field(description="The body as plain text")
@@ -155,7 +156,7 @@ class CreateCommentInput:
         description="The structure of the object: @mikro/entity"
     )
     object: strawberry.ID = strawberry.field(description="The object's id")
-    descendants: JSON = strawberry.field(
+    descendants: KursivLike = strawberry.field(
         description="The body: paragraphs and quotes of text, links and mentions"
     )
     parent: strawberry.ID | None = strawberry.field(
@@ -166,7 +167,7 @@ class CreateCommentInput:
 @strawberry.input(description="A new body for one's own comment")
 class UpdateCommentInput:
     id: strawberry.ID
-    descendants: JSON
+    descendants: KursivLike
 
 
 @strawberry.input(description="Resolve a comment, or reopen it")
@@ -232,10 +233,10 @@ def resolvers(
             return
         raise PermissionError("Only its author changes or deletes a comment")
 
-    def _read(info: strawberry.Info, descendants: object) -> document.Body:
+    def _read(info: strawberry.Info, descendants: object) -> body_of.Body:
         from arkitekt_service.service.service import Service
 
-        body = document.read(descendants)
+        body = body_of.read(descendants)
         for identifier, object_id in body.objects:
             if (
                 Service.hosting(identifier) is not None
@@ -243,7 +244,7 @@ def resolvers(
                 _target(info, identifier, object_id)
         return body
 
-    def _mention(found: models.Comment, body: document.Body) -> None:
+    def _mention(found: models.Comment, body: body_of.Body) -> None:
         found.mentions.all().delete()  # type: ignore[attr-defined]
         models.CommentMention.objects.bulk_create(  # pyright: ignore[reportAttributeAccessIssue]
             models.CommentMention(comment=found, sub=sub) for sub in body.mentions

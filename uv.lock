@@ -212,6 +212,7 @@ authentikate = [
 comments = [
     { name = "authentikate" },
     { name = "koherent" },
+    { name = "kursiv" },
 ]
 koherent = [
     { name = "koherent" },
@@ -248,6 +249,7 @@ requires-dist = [
     { name = "joserfc", specifier = ">=1.7" },
     { name = "koherent", marker = "extra == 'comments'", specifier = ">=4.6" },
     { name = "koherent", marker = "extra == 'koherent'", specifier = ">=4.3" },
+    { name = "kursiv", marker = "extra == 'comments'", specifier = ">=1" },
     { name = "opentelemetry-api", specifier = ">=1.30" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'telemetry'", specifier = ">=1.30" },
     { name = "opentelemetry-instrumentation-asgi", marker = "extra == 'telemetry'", specifier = ">=0.51b0" },
@@ -1199,6 +1201,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/21/aa/4fec62eb889d95908f05f253a0d7b9a0fd8c927d616ee1b0333d40c894d7/koil-3.4.1.tar.gz", hash = "sha256:491fce3eb9bd804345d4f961c3a88e3d7f45a0825fc400c0fe53fb59ec20ae26", size = 57409, upload-time = "2026-11-18T14:39:05.401Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/bf/e83245b5f0f188871ff877e8647730654491787b9ff337f97df94875a98f/koil-3.4.1-py3-none-any.whl", hash = "sha256:8e403137818b1ee891e4f1a0b1fd4d96cc7ac9102bbcf09010906a68112d4bea", size = 64963, upload-time = "2026-11-18T14:39:04.301Z" },
+]
+
+[[package]]
+name = "kursiv"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "markdown-it-py" },
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f3/cf/e96f817fc951db709a45d603629404502163ec3b95411bbd839a0d985d29/kursiv-1.0.0.tar.gz", hash = "sha256:00005f3898c0e972633351a53358f599f99638ac8849d5df425ce3b3e244cb19", size = 9555, upload-time = "2026-12-12T21:17:59.491Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1e/69/48428ac42ee877aac1263290e708eed8c47af871e74be225381d5c6229a2/kursiv-1.0.0-py3-none-any.whl", hash = "sha256:cc1646d5fc1cba1ca122880fd631c1f676d231ac31edf7ee676065ca162e7530", size = 9998, upload-time = "2026-12-12T21:17:58.858Z" },
 ]
 
 [[package]]
