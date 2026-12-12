@@ -10,8 +10,9 @@
     class Query:
         comments_for: list[comment_types.Comment] = kante.django_field(resolver=api.comments_for, extensions=[...])
 
-An object is named by its structure's identifier and its id; ``fetch`` loads it, held to the
-request's organization (and a guest to their collaborations). Every resolver loads the object
+An object is named by its structure's identifier and its id, and takes comments when its model
+declares ``comments = Comments()``; ``fetch`` loads it, held to the request's organization (and a
+guest to their collaborations). Every resolver loads the object
 first: who cannot see it sees none of its comments and posts none.
 """
 
@@ -23,6 +24,7 @@ from typing import Any
 
 import strawberry
 import strawberry_django
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import Model, QuerySet
@@ -32,6 +34,7 @@ from strawberry.scalars import JSON
 from strawberry_django.pagination import OffsetPaginationInput
 
 from arkitekt_service.comments import document, models
+from arkitekt_service.comments.fields import takes_comments
 
 Fetch = Callable[[Any, Any, Any], Any]
 #: Whether the caller may edit or delete others' comments: a service's moderators.
@@ -70,12 +73,21 @@ def _sub(user: object) -> str | None:
 )
 class Comment:
     id: strawberry.ID
-    identifier: str = strawberry_django.field(
-        description="The structure of the object it is on: @mikro/entity"
+
+    @strawberry_django.field(
+        description="The structure of the object it is on: @mikro/entity",
+        only=["content_type"],
     )
-    object: strawberry.ID = strawberry_django.field(
-        description="The id of the object it is on"
-    )
+    def identifier(self) -> str | None:
+        from arkitekt_service.service.service import Service
+
+        structure = Service.hosting(self.content_type.model_class())  # type: ignore[attr-defined]
+        return structure.identifier if structure is not None else None
+
+    @strawberry_django.field(description="The id of the object it is on")
+    def object(self) -> strawberry.ID:
+        return strawberry.ID(self.object_id)  # type: ignore[attr-defined]
+
     descendants: JSON = strawberry_django.field(
         description="The body: paragraphs and quotes of text, links and mentions"
     )
@@ -160,12 +172,24 @@ def resolvers(fetch: Fetch, moderates: Moderates | None = None) -> Resolvers:
             raise ValueError(f"No structure {identifier!r} is hosted here")
         return fetch(structure.model, object_id, info)
 
+    def _commented(info: strawberry.Info, identifier: str, object_id: object) -> Model:
+        row = _target(info, identifier, object_id)
+        if not takes_comments(type(row)):
+            raise ValueError(f"{identifier} takes no comments")
+        return row
+
+    def _where(row: Model) -> dict[str, object]:
+        return {
+            "content_type": ContentType.objects.get_for_model(row),
+            "object_id": str(row.pk),
+        }
+
     def _comment(info: strawberry.Info, id: object) -> models.Comment:
         try:
             found = models.Comment.objects.get(pk=id, organization=_organization(info))
         except (ObjectDoesNotExist, ValueError):
             raise ValueError(f"No comment {id} here") from None
-        _target(info, found.identifier, found.object)
+        fetch(found.content_type.model_class(), found.object_id, info)  # type: ignore[attr-defined]
         return found
 
     def _own(info: strawberry.Info, found: models.Comment) -> None:
@@ -200,12 +224,9 @@ def resolvers(fetch: Fetch, moderates: Moderates | None = None) -> Resolvers:
         pagination: OffsetPaginationInput | None = None,
     ) -> list[Comment]:
         """The threads on an object, oldest first: comments that answer none, each with its replies."""
-        _target(info, identifier, object)
+        row = _commented(info, identifier, object)
         found = models.Comment.objects.filter(
-            organization=_organization(info),
-            identifier=identifier,
-            object=str(object),
-            parent__isnull=True,
+            organization=_organization(info), parent__isnull=True, **_where(row)
         )
         if resolved is not None:
             found = found.filter(resolved_at__isnull=not resolved)
@@ -231,22 +252,21 @@ def resolvers(fetch: Fetch, moderates: Moderates | None = None) -> Resolvers:
 
     def create_comment(info: strawberry.Info, input: CreateCommentInput) -> Comment:
         """Comment on an object, or answer a comment on it."""
-        _target(info, input.identifier, input.object)
+        where = _where(_commented(info, input.identifier, input.object))
         parent = None
         if input.parent is not None:
             parent = _comment(info, input.parent)
-            if (parent.identifier, parent.object) != (
-                input.identifier,
-                str(input.object),
+            if (parent.content_type, parent.object_id) != (  # type: ignore[attr-defined]
+                where["content_type"],
+                where["object_id"],
             ):
                 raise ValueError("A reply answers a comment on the same object")
         body = _read(info, input.descendants)
         with _atomic():
             made = models.Comment.objects.create(
                 organization=_organization(info),
-                identifier=input.identifier,
-                object=str(input.object),
                 parent=parent,
+                **where,
                 descendants=input.descendants,
                 text=body.text,
                 created_by=info.context.request.user,

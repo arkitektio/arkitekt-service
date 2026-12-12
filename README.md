@@ -402,8 +402,10 @@ Mix `collaborations.filters.SharingFilterMixin` into a list's filter, and it tak
 ## Comments: threads on objects
 
 `INSTALLED_APPS += ["simple_history", "koherent", "arkitekt_service.comments"]` (the `comments`
-extra). A comment is on an object named as the hub names it (`@mikro/entity`, `7`); a reply answers
-one on the same object. Its body is the rich-text nodes protocols use, cut down to paragraphs,
+extra). A model takes comments by declaring `comments = Comments()` (`comments.fields`): a comment
+points at its row (content type and id), and deleting or trashing the row takes its comments
+along. The API names the row as the hub does (`@mikro/entity`, `7`); a reply answers one on the
+same row. Its body is the rich-text nodes protocols use, cut down to paragraphs,
 quotes, marked text, links and mentions of people (by subject) and objects. Mount
 `comments.graphql.resolvers(fetch, moderates=None)` as collaborations are: every resolver loads the
 object through `fetch` first, so who cannot see it sees none of its comments. Deleting trashes a

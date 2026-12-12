@@ -1,25 +1,27 @@
 """A comment on an object, and whom it mentions."""
 
 from django.conf import settings
+from django.contrib.contenttypes.fields import GenericForeignKey
 from django.db import models
 from koherent.fields import ProvenanceField
 from koherent.trash import Trashable
 
 
 class Comment(Trashable):
-    """A remark on one object, named as the hub names it: its structure's identifier and its id.
+    """A remark on one row of a model that declares :class:`~arkitekt_service.comments.fields.Comments`.
 
-    The same object commented on from anywhere is one thread. A reply points at the comment it
+    The comments on one row are its thread. A reply points at the comment it
     answers; trashing a comment takes its replies along.
     """
 
     organization = models.ForeignKey(
         "authentikate.Organization", on_delete=models.CASCADE, related_name="+"
     )
-    identifier = models.CharField(
-        max_length=200, help_text="The structure of the object: @mikro/entity"
+    content_type = models.ForeignKey(
+        "contenttypes.ContentType", on_delete=models.CASCADE, related_name="+"
     )
-    object = models.CharField(max_length=200, help_text="The object's id in it")
+    object_id = models.CharField(max_length=200, help_text="The row's primary key")
+    target = GenericForeignKey("content_type", "object_id")
     parent = models.ForeignKey(
         "self",
         on_delete=models.CASCADE,
@@ -55,7 +57,7 @@ class Comment(Trashable):
         ordering = ["created_at", "pk"]
         indexes = [
             models.Index(
-                fields=["organization", "identifier", "object"],
+                fields=["organization", "content_type", "object_id"],
                 name="comment_object_idx",
             )
         ]
