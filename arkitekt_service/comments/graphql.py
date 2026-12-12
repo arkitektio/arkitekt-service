@@ -12,8 +12,9 @@
 
 An object is named by its structure's identifier and its id, and takes comments when its model
 declares ``comments = Comments()``; ``fetch`` loads it, held to the request's organization (and a
-guest to their collaborations). Every resolver loads the object
-first: who cannot see it sees none of its comments and posts none.
+guest to their collaborations). Every resolver on one object loads it first: who cannot see it
+sees none of its comments and posts none. A feed across objects (``comments``, ``commentCount``,
+``mentioningMe``) is for members, and ``visible`` narrows it in SQL to what the caller may see.
 """
 
 import datetime
@@ -39,6 +40,8 @@ from arkitekt_service.comments.fields import takes_comments
 Fetch = Callable[[Any, Any, Any], Any]
 #: Whether the caller may edit or delete others' comments: a service's moderators.
 Moderates = Callable[[strawberry.Info], bool]
+#: A feed's comments narrowed to those on objects the caller may see (``fetch``'s rule, in SQL).
+Visible = Callable[[strawberry.Info, QuerySet[Any]], QuerySet[Any]]
 
 
 def _page(
@@ -113,11 +116,37 @@ class Comment:
 
     @strawberry_django.field(description="The subjects of whom it mentions")
     def mentions(self) -> list[str]:
-        return list(self.mentions.values_list("sub", flat=True))  # type: ignore[attr-defined]
+        return [m.sub for m in self.mentions.all()]  # type: ignore[attr-defined]
 
     @strawberry_django.field(description="The comments answering it, oldest first")
     def replies(self) -> list["Comment"]:
         return list(models.Comment.objects.filter(parent=self))  # type: ignore[arg-type,misc]
+
+
+@strawberry.input(description="Which comments a feed keeps")
+class CommentFilter:
+    resolved: bool | None = strawberry.field(
+        default=None, description="Resolved ones (true) or open ones (false)"
+    )
+    author: str | None = strawberry.field(
+        default=None, description="Written by this subject"
+    )
+    mentions: str | None = strawberry.field(
+        default=None, description="Mentioning this subject"
+    )
+    identifier: list[str] | None = strawberry.field(
+        default=None, description="On objects of these structures: @mikro/entity"
+    )
+    created_after: datetime.datetime | None = None
+    created_before: datetime.datetime | None = None
+    search: str | None = strawberry.field(
+        default=None, description="In its text (case-insensitive)"
+    )
+
+
+@strawberry.input(description="How a feed of comments is ordered")
+class CommentOrder:
+    created_at: strawberry_django.Ordering | None = None
 
 
 @strawberry.input(description="A comment on an object, or a reply to one on it")
@@ -151,6 +180,8 @@ class Resolvers:
     """The resolvers of a service's comments, each to be mounted with the service's own extensions."""
 
     comments_for: Callable[..., list[Comment]]
+    comments: Callable[..., list[Comment]]
+    comment_count: Callable[..., int]
     mentioning_me: Callable[..., list[Comment]]
     create_comment: Callable[..., Comment]
     update_comment: Callable[..., Comment]
@@ -158,8 +189,10 @@ class Resolvers:
     delete_comment: Callable[..., strawberry.ID]
 
 
-def resolvers(fetch: Fetch, moderates: Moderates | None = None) -> Resolvers:
-    """Resolvers for a service's comments; ``fetch(model, id, info)`` loads an object held to the request."""
+def resolvers(
+    fetch: Fetch, moderates: Moderates | None = None, visible: Visible | None = None
+) -> Resolvers:
+    """Resolvers for a service's comments; ``fetch(model, id, info)`` loads an object held to the request, ``visible`` narrows a feed as ``fetch`` would."""
 
     def _organization(info: strawberry.Info) -> object:
         return info.context.request.organization
@@ -232,23 +265,84 @@ def resolvers(fetch: Fetch, moderates: Moderates | None = None) -> Resolvers:
             found = found.filter(resolved_at__isnull=not resolved)
         return _page(found.order_by("created_at", "pk"), pagination)  # type: ignore[return-value]
 
+    def _feed(
+        info: strawberry.Info, filters: CommentFilter | None
+    ) -> QuerySet[models.Comment]:
+        """The organization's comments the caller may see, as ``filters`` keep them; none for a guest."""
+        from arkitekt_service.collaborations.guests import guest_of
+        from arkitekt_service.service.service import Service
+
+        found = models.Comment.objects.filter(organization=_organization(info))
+        if guest_of(info) is not None:
+            return found.none()
+        if visible is not None:
+            found = visible(info, found)
+        if filters is None:
+            return found
+        if filters.resolved is not None:
+            found = found.filter(resolved_at__isnull=not filters.resolved)
+        if filters.author is not None:
+            found = found.filter(created_by__sub=filters.author)
+        if filters.mentions is not None:
+            found = found.filter(mentions__sub=filters.mentions)
+        if filters.identifier is not None:
+            types = []
+            for identifier in filters.identifier:
+                structure = Service.hosting(identifier)
+                if structure is None:
+                    raise ValueError(f"No structure {identifier!r} is hosted here")
+                types.append(ContentType.objects.get_for_model(structure.model))
+            found = found.filter(content_type__in=types)
+        if filters.created_after is not None:
+            found = found.filter(created_at__gte=filters.created_after)
+        if filters.created_before is not None:
+            found = found.filter(created_at__lte=filters.created_before)
+        if filters.search:
+            found = found.filter(text__icontains=filters.search)
+        return found
+
+    def _ordered(
+        found: QuerySet[models.Comment], ordering: list[CommentOrder] | None
+    ) -> QuerySet[models.Comment]:
+        """Newest first, unless ``ordering`` says otherwise; replies are rows of their own."""
+        keys = [
+            ("-" if o.created_at.value.startswith("DESC") else "") + "created_at"
+            for o in ordering or []
+            if o.created_at is not None
+        ] or ["-created_at"]
+        tie = "-pk" if keys[-1].startswith("-") else "pk"
+        return (
+            found.order_by(*keys, tie)
+            .select_related("content_type", "created_by", "resolved_by")
+            .prefetch_related("mentions")
+        )
+
+    def comments(
+        info: strawberry.Info,
+        filters: CommentFilter | None = None,
+        ordering: list[CommentOrder] | None = None,
+        pagination: OffsetPaginationInput | None = None,
+    ) -> list[Comment]:
+        """Comments on every object the caller may see, replies included, newest first. Members only."""
+        return _page(_ordered(_feed(info, filters), ordering), pagination)  # type: ignore[return-value]
+
+    def comment_count(
+        info: strawberry.Info, filters: CommentFilter | None = None
+    ) -> int:
+        """How many comments ``comments`` would list."""
+        return _feed(info, filters).count()
+
     def mentioning_me(
         info: strawberry.Info,
         resolved: bool | None = None,
         pagination: OffsetPaginationInput | None = None,
     ) -> list[Comment]:
         """The comments naming the caller, newest first. Members only."""
-        from arkitekt_service.collaborations.guests import guest_of
-
         sub = _sub(info.context.request.user)
-        if sub is None or guest_of(info) is not None:
+        if sub is None:
             return []
-        found = models.Comment.objects.filter(
-            organization=_organization(info), mentions__sub=sub
-        )
-        if resolved is not None:
-            found = found.filter(resolved_at__isnull=not resolved)
-        return _page(found.order_by("-created_at", "-pk"), pagination)  # type: ignore[return-value]
+        found = _feed(info, CommentFilter(mentions=sub, resolved=resolved))
+        return _page(_ordered(found, None), pagination)  # type: ignore[return-value]
 
     def create_comment(info: strawberry.Info, input: CreateCommentInput) -> Comment:
         """Comment on an object, or answer a comment on it."""
@@ -308,6 +402,8 @@ def resolvers(fetch: Fetch, moderates: Moderates | None = None) -> Resolvers:
 
     return Resolvers(
         comments_for=comments_for,
+        comments=comments,
+        comment_count=comment_count,
         mentioning_me=mentioning_me,
         create_comment=create_comment,
         update_comment=update_comment,
