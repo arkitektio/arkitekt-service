@@ -16,6 +16,7 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    field_serializer,
     field_validator,
     model_serializer,
     model_validator,
@@ -121,12 +122,24 @@ class Setting(Said):
     default: str | None = None
 
 
+#: What a database may require of the server it lives on. `property_graphs`: SQL/PGQ
+#: (`CREATE PROPERTY GRAPH`, `GRAPH_TABLE`), which a hub's default Postgres does not have.
+Capability = Literal["property_graphs"]
+
+
+class DatabaseNeed(Said):
+    """A database that requires more of its server than the hub's default Postgres."""
+
+    name: str
+    requires: list[Capability] = Field(default_factory=list)
+
+
 class Needs(Said):
     """What the service needs a hub to provide."""
 
-    databases: list[str] = Field(
+    databases: list[str | DatabaseNeed] = Field(
         default_factory=lambda: [MAIN_DATABASE],
-        description="A database for each of these names, in the hub's Postgres. The hub calls each `<service>_<name>`; the service is handed them by the name it gave. Empty for a service that keeps nothing in Postgres.",
+        description="A database for each of these names, in the hub's Postgres. The hub calls each `<service>_<name>`; the service is handed them by the name it gave. A name with `requires` lives on a server that has those capabilities. Empty for a service that keeps nothing in Postgres.",
     )
     redis: bool = True
     storage: list[str] = Field(
@@ -179,9 +192,27 @@ class Needs(Said):
             _ = data.pop("settings", None)
         return data
 
+    @property
+    def database_names(self) -> list[str]:
+        """Each database's name, whether it requires anything or not."""
+        return [d if isinstance(d, str) else d.name for d in self.databases]
+
+    @field_serializer("databases")
+    def _plain_names_stay_plain(
+        self, databases: list[str | DatabaseNeed]
+    ) -> list[str | dict[str, object]]:
+        # Older konstruktors take only names: an object only for a database that requires something.
+        return [
+            d if isinstance(d, str) else d.model_dump() if d.requires else d.name
+            for d in databases
+        ]
+
     @field_validator("databases")
     @classmethod
-    def _databases_are_named_as_postgres_names_them(cls, names: list[str]) -> list[str]:
+    def _databases_are_named_as_postgres_names_them(
+        cls, databases: list[str | DatabaseNeed]
+    ) -> list[str | DatabaseNeed]:
+        names = [d if isinstance(d, str) else d.name for d in databases]
         for name in names:
             if not PLAIN_NAME.fullmatch(name) or len(name) > POSTGRES_NAME_LENGTH:
                 raise ValueError(
@@ -191,7 +222,7 @@ class Needs(Said):
             raise ValueError(
                 f"a database is named twice: {', '.join(sorted({n for n in names if names.count(n) > 1}))}"
             )
-        return names
+        return databases
 
 
 class Offers(Said):
@@ -497,7 +528,7 @@ class Description(Said):
 
     @model_validator(mode="after")
     def _its_databases_names_fit(self) -> Description:
-        for database in self.needs.databases:
+        for database in self.needs.database_names:
             called = f"{self.name}_{database}"
             if len(called) > POSTGRES_NAME_LENGTH:
                 raise ValueError(

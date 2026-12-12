@@ -626,6 +626,30 @@ def test_a_service_has_one_database_unless_it_names_others() -> None:
     )
 
 
+def test_a_database_that_requires_nothing_is_said_as_a_name() -> None:
+    from arkitekt_service.contract import DatabaseNeed, Needs
+
+    needs = Needs.model_validate(
+        {
+            "databases": [
+                "main",
+                DatabaseNeed(name="plain"),
+                {"name": "graph", "requires": ["property_graphs"]},
+            ]
+        }
+    )
+    assert needs.database_names == ["main", "plain", "graph"]
+    assert needs.model_dump()["databases"] == [
+        "main",
+        "plain",
+        {"name": "graph", "requires": ["property_graphs"]},
+    ]
+    with pytest.raises(ValueError):
+        Needs.model_validate(
+            {"databases": [{"name": "graph", "requires": ["time_travel"]}]}
+        )
+
+
 @pytest.mark.parametrize(
     "name", ["Main", "my-db", "1st", "with space", 'drop"table', "", "ümlaut", "a" * 64]
 )
