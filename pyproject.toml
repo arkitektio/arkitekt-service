@@ -28,6 +28,8 @@ koherent = ["koherent>=4.3"]
 # Collaborations (arkitekt_service.collaborations: what a guest is let in to) and the gate in arkitekt_service.graphql
 # read the request's token, and tell authentikate its guests are served here; without it, guests stay out.
 authentikate = ["authentikate>=7.0"]
+# Comments (arkitekt_service.comments): threads on objects, trashed with koherent.
+comments = ["authentikate>=7.0", "koherent>=4.6"]
 # Recording and sending traces and metrics (arkitekt_service.telemetry), once a config names a collector.
 telemetry = [
     "opentelemetry-sdk>=1.30",

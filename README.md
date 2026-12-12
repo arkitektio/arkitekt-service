@@ -399,6 +399,17 @@ Mix `collaborations.filters.SharingFilterMixin` into a list's filter, and it tak
 `inCollaboration: "<key>"` (what is in it: put in, or part of what was) and
 `createdUnder: "<root task id>"` (what the workflow created), at any depth of the filter.
 
+## Comments: threads on objects
+
+`INSTALLED_APPS += ["simple_history", "koherent", "arkitekt_service.comments"]` (the `comments`
+extra). A comment is on an object named as the hub names it (`@mikro/entity`, `7`); a reply answers
+one on the same object. Its body is the rich-text nodes protocols use, cut down to paragraphs,
+quotes, marked text, links and mentions of people (by subject) and objects. Mount
+`comments.graphql.resolvers(fetch, moderates=None)` as collaborations are: every resolver loads the
+object through `fetch` first, so who cannot see it sees none of its comments. Deleting trashes a
+comment with its replies (koherent), restorable until purged; only its author (or `moderates`)
+edits or deletes it.
+
 ## A Django server like the others
 
 ```python

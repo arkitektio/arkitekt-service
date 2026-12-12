@@ -29,6 +29,12 @@ else:
         "test_org_app",
     ]
     AUTH_USER_MODEL = "authentikate.User"
+    try:  # the `comments` extra
+        import koherent  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        INSTALLED_APPS += ["simple_history", "koherent", "arkitekt_service.comments"]
     AUTHENTIKATE = {"issuers": [], "audience": "12"}
 DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
 ROOT_URLCONF = "test_project.urls"

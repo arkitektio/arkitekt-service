@@ -209,6 +209,10 @@ dependencies = [
 authentikate = [
     { name = "authentikate" },
 ]
+comments = [
+    { name = "authentikate" },
+    { name = "koherent" },
+]
 koherent = [
     { name = "koherent" },
 ]
@@ -238,9 +242,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "authentikate", marker = "extra == 'authentikate'", specifier = ">=7.0" },
+    { name = "authentikate", marker = "extra == 'comments'", specifier = ">=7.0" },
     { name = "django", specifier = ">=5" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "joserfc", specifier = ">=1.7" },
+    { name = "koherent", marker = "extra == 'comments'", specifier = ">=4.6" },
     { name = "koherent", marker = "extra == 'koherent'", specifier = ">=4.3" },
     { name = "opentelemetry-api", specifier = ">=1.30" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'telemetry'", specifier = ">=1.30" },
@@ -252,7 +258,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.3" },
     { name = "pyyaml", specifier = ">=6" },
 ]
-provides-extras = ["authentikate", "koherent", "telemetry"]
+provides-extras = ["authentikate", "comments", "koherent", "telemetry"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1170,7 +1176,7 @@ wheels = [
 
 [[package]]
 name = "koherent"
-version = "4.3.0"
+version = "4.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authentikate" },
@@ -1178,9 +1184,9 @@ dependencies = [
     { name = "django-simple-history" },
     { name = "kante" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fa/af/76ca39ea2c45986de47e9c94aed3313ce42e3529f989fca60dc5e26fc92f/koherent-4.3.0.tar.gz", hash = "sha256:6cd57ab5cf3363eb7d96b938623f166083e029f91ad8cbc14038cec12dc58359", size = 18228, upload-time = "2026-11-23T19:39:13.404Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/46/a4/de9b8b3b5d1e7b5aa6fbb785e36bec9b1b489ba3a4c89950395907bcd117/koherent-4.6.0.tar.gz", hash = "sha256:37f16390cef3e23b3ab0162a21f739df9c2c419077ea087415703b97fd559715", size = 29751, upload-time = "2026-12-12T10:39:36.063Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/08/48/d31dece116ca3f65fd0a7d6c8e6745b64ac461379264106b3654f6c751ab/koherent-4.3.0-py3-none-any.whl", hash = "sha256:38da629e992f1641243618b268b72ed4cba6480d23725ef06b7235db39fb75a9", size = 23887, upload-time = "2026-11-23T19:39:12.647Z" },
+    { url = "https://files.pythonhosted.org/packages/08/b5/bd2205439d1d32982ec6cfbd7a902a41edf26a36953ab80730c5cd2984f6/koherent-4.6.0-py3-none-any.whl", hash = "sha256:d3d2eef572896727b69b1b32e19a1415488d3518d1049246c92196c68a387645", size = 41180, upload-time = "2026-12-12T10:39:35.049Z" },
 ]
 
 [[package]]
